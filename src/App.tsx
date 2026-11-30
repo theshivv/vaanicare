@@ -60,11 +60,11 @@ function loadStoredSession(): AuthSession | null {
 function loadStoredLang(): LanguageCode {
   try {
     const raw = localStorage.getItem(LANG_KEY);
-    if (raw === "mr" || raw === "hi" || raw === "gu") return raw;
+    if (raw === "en" || raw === "mr" || raw === "hi" || raw === "gu") return raw;
   } catch {
     // ignore
   }
-  return "mr";
+  return "en";
 }
 
 export function App() {

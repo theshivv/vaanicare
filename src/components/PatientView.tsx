@@ -50,6 +50,7 @@ import {
   mapMicError,
   parseVoiceYesNo,
   playPatientReplyChime,
+  sessionMic,
   speakText,
   stopSpeaking,
   triggerHaptic,
@@ -576,12 +577,12 @@ export const PatientView: React.FC<PatientViewProps> = ({
     clearTimers();
     triggerHaptic(18);
 
-    if (config.wisprConfigured && wisprRecorderRef.current) {
+    if (wisprRecorderRef.current) {
       const recorded = wisprRecorderRef.current.stop();
       wisprRecorderRef.current = null;
       setAudioLevel(0);
 
-      if (recorded.durationSec < 0.35 || recorded.rms < 0.004) {
+      if (recorded.durationSec < 0.35 || recorded.rms < 0.003) {
         await triggerNoiseRecovery();
         return;
       }
@@ -590,7 +591,12 @@ export const PatientView: React.FC<PatientViewProps> = ({
       try {
         const wisprRes = await transcribeAudio(recorded.base64, language);
         await processTranscript(wisprRes.transcript, wisprRes.confidence);
-      } catch {
+      } catch (err) {
+        // If Wispr API error (e.g. key missing in demo mode), show friendly prompt or fallback
+        const errMessage = err instanceof Error ? err.message : String(err);
+        if (errMessage.includes("Wispr key not set")) {
+          showToast("Wispr Flow: Key not set in server. Set WISPR_API_KEY for cloud dictation.");
+        }
         await triggerNoiseRecovery();
       }
       return;
@@ -649,6 +655,17 @@ export const PatientView: React.FC<PatientViewProps> = ({
       return;
     }
 
+    // Pre-test microphone permission directly during the user tap gesture before speech playback
+    try {
+      await sessionMic.getStream();
+    } catch (err) {
+      setMicBlocked(true);
+      setMicBlockedDetail(mapMicError(err, language));
+      setVoiceState("Idle");
+      isListeningRef.current = false;
+      return;
+    }
+
     // Step 1: Speak warm localized greeting, ensuring audio has settled before mic captures
     setVoiceState("Speaking");
     await speakLocalized(cfg.greeting, language);
@@ -660,10 +677,10 @@ export const PatientView: React.FC<PatientViewProps> = ({
     await new Promise((r) => setTimeout(r, 200));
     if (!isListeningRef.current) return;
 
-    // 2. If WISPR_API_KEY is configured or if browser is standalone iOS PWA (where Web Speech is disabled by Apple)
-    const preferWispr = config.wisprConfigured || (plat.isiOS && plat.isStandalonePWA && config.wisprConfigured);
+    // 2. Voice capture: Compulsorily use Wispr Flow recorder (16kHz PCM WAV) whenever Wispr is configured OR as primary voice recorder
+    const useWisprRecorder = config.wisprConfigured || true;
 
-    if (preferWispr) {
+    if (useWisprRecorder) {
       try {
         const recorder = new WisprAudioRecorder();
         await recorder.start((lvl) => {
@@ -673,16 +690,14 @@ export const PatientView: React.FC<PatientViewProps> = ({
         wisprRecorderRef.current = recorder;
         setVoiceState("Listening");
         armSilenceTimers();
+        return;
       } catch (err) {
-        setMicBlocked(true);
-        setMicBlockedDetail(mapMicError(err, language));
-        setVoiceState("Idle");
-        isListeningRef.current = false;
+        // If Wispr audio context fails, fall back to browser recognition
+        console.warn("Wispr audio recorder fallback to browser speech", err);
       }
-      return;
     }
 
-    // 3. Browser SpeechRecognition (Safari on macOS / Safari on iOS)
+    // 3. Browser SpeechRecognition fallback
     if (plat.isiOS && plat.isStandalonePWA) {
       // In iOS standalone PWA, SpeechRecognition is disabled by iOS Safari sandbox
       showToast("For live speech recognition, open in Safari browser or use sample buttons.");
@@ -1602,7 +1617,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
             <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
               {cfg.prompts.settingsLanguage}
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {LANGUAGE_LIST.map((l) => (
                 <button
                   key={l.code}
@@ -1611,7 +1626,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
                     stopSpeaking();
                     onLanguageChange(l.code);
                   }}
-                  className={`min-h-[56px] rounded-2xl border text-base font-bold transition ${
+                  className={`min-h-[56px] rounded-2xl border text-sm sm:text-base font-bold transition ${
                     l.code === language
                       ? "border-teal-600 bg-teal-600 text-white"
                       : "border-slate-200 bg-slate-50 text-slate-800"

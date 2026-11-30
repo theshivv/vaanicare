@@ -343,12 +343,11 @@ export const LanguagePickerScreen: React.FC<LanguagePickerScreenProps> = ({
       <div className="animate-fade-slide w-full max-w-md space-y-6 text-center">
         <div>
           <h1 className="text-3xl font-bold text-white">
-            तुमची{" "}
-            <span className="font-serif-italic text-4xl text-teal-300">भाषा</span>{" "}
-            निवडा
+            Choose your{" "}
+            <span className="font-serif-italic text-4xl text-teal-300">Language</span>
           </h1>
           <p className="mt-2 text-sm text-slate-300">
-            अपनी भाषा चुनें · તમારી ભાષા પસંદ કરો
+            तुमची भाषा निवडा · अपनी भाषा चुनें · તમારી ભાષા પસંદ કરો
           </p>
         </div>
 

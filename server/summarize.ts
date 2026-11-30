@@ -291,8 +291,11 @@ Transcript: "${req.transcript}"`;
 
 export async function translateDoctorReply(
   replyText: string,
-  targetLanguage: "mr" | "hi" | "gu"
+  targetLanguage: "en" | "mr" | "hi" | "gu"
 ): Promise<{ translatedText: string; isTranslated: boolean }> {
+  if (targetLanguage === "en") {
+    return { translatedText: replyText, isTranslated: true };
+  }
   const { llmConfigured } = getConfigStatus();
   const apiKey = process.env.LLM_API_KEY?.trim();
   if (!llmConfigured || !apiKey) {

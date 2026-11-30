@@ -176,6 +176,7 @@ app.post("/api/logs/:id/reply", async (req, res) => {
 
   if (matchedTemplate) {
     localized = {
+      en: matchedTemplate.en,
       mr: matchedTemplate.mr,
       hi: matchedTemplate.hi,
       gu: matchedTemplate.gu,

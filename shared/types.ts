@@ -1,4 +1,4 @@
-export type LanguageCode = "mr" | "hi" | "gu";
+export type LanguageCode = "en" | "mr" | "hi" | "gu";
 
 export type CaseType = "post_op" | "disease" | "daily_checkin";
 

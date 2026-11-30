@@ -79,6 +79,7 @@ export function getPlatformInfo(): PlatformInfo {
     Boolean(window.isSecureContext) ||
     window.location.hostname === "localhost" ||
     window.location.hostname === "127.0.0.1" ||
+    window.location.hostname.endsWith(".localhost") ||
     window.location.protocol === "https:";
 
   let browserLabel = "Browser";
@@ -129,29 +130,43 @@ export function mapMicError(
   lang: LanguageCode
 ): LocalizedMicErrorInfo {
   const p = getPlatformInfo();
+  const errObj = err as Record<string, unknown> | null;
   const errName =
-    err && typeof err === "object" && "name" in err ? String(err.name) : "";
+    errObj && typeof errObj === "object" && "name" in errObj ? String(errObj.name) : "";
+  const errMsg =
+    errObj && typeof errObj === "object" && "message" in errObj ? String(errObj.message) : String(err);
 
-  const cfg = LANGUAGES[lang] ?? LANGUAGES.mr;
+  const cfg = LANGUAGES[lang] ?? LANGUAGES.en;
 
-  if (!p.isSecureOrigin) {
+  // Insecure origin
+  if (!p.isSecureOrigin || errMsg.includes("insecure")) {
+    const isIP = typeof window !== "undefined" && /^(?:\d{1,3}\.){3}\d{1,3}/.test(window.location.hostname);
     return {
-      title: "Insecure Connection (HTTPS Needed)",
-      instructions: p.isiOS
-        ? "Microphone on iPhone requires HTTPS. If opening from another computer, use a secure tunnel (e.g. Cloudflare tunnel or ngrok) or localhost."
-        : "Microphone access requires a secure HTTPS origin or http://localhost:3000.",
-      canRetry: false,
+      title: "Microphone Blocked: Insecure Origin",
+      instructions: isIP
+        ? "Browsers only grant microphone permissions over HTTPS or localhost. If opening over local IP (http://" +
+          window.location.host +
+          "), open http://localhost:3000 on your computer, or run a secure tunnel (`npx untun@latest tunnel --port 3000`) for HTTPS on mobile."
+        : "Microphone access requires a secure HTTPS origin or http://localhost:3000. Please use HTTPS or localhost.",
+      canRetry: true,
     };
   }
 
-  if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+  // NotAllowedError / Permission Denied
+  if (errName === "NotAllowedError" || errName === "PermissionDeniedError" || errMsg.includes("Permission denied")) {
     let steps = cfg.prompts.micBlockedInstructions;
-    if (p.isiOS) {
+    if (errMsg.toLowerCase().includes("system")) {
+      steps =
+        "macOS System Settings blocked the microphone for this browser. Open Mac 'System Settings' > 'Privacy & Security' > 'Microphone' and turn ON your browser, then reload.";
+    } else if (p.isiOS) {
       steps =
         "iPhone: Open 'Settings' > 'Safari' > 'Microphone' > set to 'Allow'. Or tap the 'aA' icon in the Safari search bar > 'Website Settings' > 'Microphone' > 'Allow'.";
     } else if (p.isSafari) {
       steps =
-        "Mac Safari: Open top menu 'Safari' > 'Settings' > 'Websites' > 'Microphone' > set localhost/VaaniCare to 'Allow'.";
+        "Mac Safari: Open top menu 'Safari' > 'Settings' > 'Websites' > 'Microphone' > set localhost / VaaniCare to 'Allow', then tap Retry.";
+    } else {
+      steps =
+        "Chrome / Edge: Click the tuning/lock icon next to the address bar (http://localhost:3000) > set 'Microphone' to 'Allow' (Reset permission), then tap Retry.";
     }
     return {
       title: cfg.prompts.micBlockedTitle,
@@ -180,7 +195,7 @@ export function mapMicError(
 
   return {
     title: cfg.prompts.micBlockedTitle,
-    instructions: cfg.prompts.micBlockedInstructions,
+    instructions: `${cfg.prompts.micBlockedInstructions}${errName || errMsg ? ` (${errName || "Error"}: ${errMsg})` : ""}`,
     canRetry: true,
   };
 }
@@ -198,22 +213,68 @@ class SessionMediaStreamManager {
       return this.stream;
     }
 
+    // Attempt navigator.mediaDevices.getUserMedia first
     if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== "function"
+      typeof navigator !== "undefined" &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === "function"
     ) {
-      throw new Error("getUserMedia unsupported or insecure context");
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+          },
+        });
+        return this.stream;
+      } catch (err) {
+        const name = (err as Error)?.name ?? "";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+          throw err;
+        }
+        // Retry with minimal constraint { audio: true } in case echoCancellation/noiseSuppression threw OverconstrainedError
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        return this.stream;
+      }
     }
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-      },
-    });
-    return this.stream;
+    // Legacy fallback (e.g. older Safari webkitGetUserMedia / mozGetUserMedia)
+    const nav = navigator as unknown as {
+      getUserMedia?: (
+        constraints: MediaStreamConstraints,
+        success: (stream: MediaStream) => void,
+        error: (err: unknown) => void
+      ) => void;
+      webkitGetUserMedia?: (
+        constraints: MediaStreamConstraints,
+        success: (stream: MediaStream) => void,
+        error: (err: unknown) => void
+      ) => void;
+      mozGetUserMedia?: (
+        constraints: MediaStreamConstraints,
+        success: (stream: MediaStream) => void,
+        error: (err: unknown) => void
+      ) => void;
+    };
+
+    const legacyGetUserMedia =
+      nav.getUserMedia || nav.webkitGetUserMedia || nav.mozGetUserMedia;
+
+    if (legacyGetUserMedia) {
+      return new Promise<MediaStream>((resolve, reject) => {
+        legacyGetUserMedia.call(
+          navigator,
+          { audio: true },
+          (stream) => {
+            this.stream = stream;
+            resolve(stream);
+          },
+          reject
+        );
+      });
+    }
+
+    throw new Error("getUserMedia unsupported or insecure context");
   }
 
   hasActiveStream(): boolean {
