@@ -279,9 +279,45 @@ function isPlaceholder(val: string | undefined): boolean {
   );
 }
 
+const runtimeKeys: { wispr: string; llm: string } = {
+  wispr: "",
+  llm: "",
+};
+
+export function setRuntimeKeys(opts: {
+  wisprApiKey?: string;
+  llmApiKey?: string;
+  clearWispr?: boolean;
+  clearLlm?: boolean;
+}): AppConfigStatus {
+  if (opts.clearWispr) runtimeKeys.wispr = "";
+  else if (typeof opts.wisprApiKey === "string" && opts.wisprApiKey.trim()) {
+    runtimeKeys.wispr = opts.wisprApiKey.trim();
+  }
+
+  if (opts.clearLlm) runtimeKeys.llm = "";
+  else if (typeof opts.llmApiKey === "string" && opts.llmApiKey.trim()) {
+    runtimeKeys.llm = opts.llmApiKey.trim();
+  }
+
+  return getConfigStatus();
+}
+
+export function getEffectiveWisprKey(): string | undefined {
+  if (runtimeKeys.wispr) return runtimeKeys.wispr;
+  const envKey = process.env.WISPR_API_KEY?.trim();
+  return !isPlaceholder(envKey) ? envKey : undefined;
+}
+
+export function getEffectiveLlmKey(): string | undefined {
+  if (runtimeKeys.llm) return runtimeKeys.llm;
+  const envKey = process.env.LLM_API_KEY?.trim();
+  return !isPlaceholder(envKey) ? envKey : undefined;
+}
+
 export function getConfigStatus(): AppConfigStatus {
-  const wisprConfigured = !isPlaceholder(process.env.WISPR_API_KEY);
-  const llmConfigured = !isPlaceholder(process.env.LLM_API_KEY);
+  const wisprConfigured = Boolean(getEffectiveWisprKey());
+  const llmConfigured = Boolean(getEffectiveLlmKey());
   const supabaseConfigured =
     !isPlaceholder(process.env.SUPABASE_URL) &&
     !isPlaceholder(process.env.SUPABASE_ANON_KEY);
@@ -488,6 +524,7 @@ class MemoryStore {
         redFlagReason: r.red_flag_reason ? String(r.red_flag_reason) : undefined,
         needsHumanReview: Boolean(r.needs_human_review),
         followUpAnswers: (r.follow_up_answers as SymptomLog["followUpAnswers"]) ?? {},
+        audioDataUrl: r.audio_data_url ? String(r.audio_data_url) : undefined,
         photoDataUrl: r.photo_data_url ? String(r.photo_data_url) : undefined,
         status: (r.status as SymptomLog["status"]) ?? "pending",
         doctorReply: r.doctor_reply ? String(r.doctor_reply) : undefined,
@@ -529,6 +566,7 @@ class MemoryStore {
           red_flag_reason: log.redFlagReason ?? null,
           needs_human_review: log.needsHumanReview,
           follow_up_answers: log.followUpAnswers,
+          audio_data_url: log.audioDataUrl ?? null,
           photo_data_url: log.photoDataUrl ?? null,
           status: log.status,
           created_at: log.createdAt,

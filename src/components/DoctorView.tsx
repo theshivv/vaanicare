@@ -34,6 +34,7 @@ import {
   stopSpeaking,
   triggerHaptic,
 } from "../utils/audio.js";
+import { ApiKeyManager } from "./ApiKeyManager.js";
 
 interface DoctorViewProps {
   doctorName: string;
@@ -45,6 +46,7 @@ interface DoctorViewProps {
   logs: SymptomLog[];
   outbreaks: OutbreakAlert[];
   onReplySent: (updatedLog: SymptomLog, outbreaks: OutbreakAlert[]) => void;
+  onConfigUpdated: (next: AppConfigStatus) => void;
   onLogout: () => void;
 }
 
@@ -82,6 +84,7 @@ export const DoctorView: React.FC<DoctorViewProps> = ({
   logs,
   outbreaks,
   onReplySent,
+  onConfigUpdated,
   onLogout,
 }) => {
   const [segment, setSegment] = useState<SegmentKey>("all");
@@ -655,7 +658,17 @@ export const DoctorView: React.FC<DoctorViewProps> = ({
                 </div>
 
                 <div className="space-y-5 p-6">
-                  {/* Audio Player with Waveform & Listen button */}
+                  {/* Patient Recorded Voice Message (when available) */}
+                  {selectedLog.audioDataUrl && (
+                    <div className="space-y-1.5 rounded-2xl border border-teal-100 bg-teal-50/40 p-3.5">
+                      <div className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Original Voice Message
+                      </div>
+                      <audio controls src={selectedLog.audioDataUrl} className="w-full" />
+                    </div>
+                  )}
+
+                  {/* Audio Player with Waveform & Listen button (TTS) */}
                   <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5">
                     <button
                       type="button"
@@ -848,6 +861,8 @@ export const DoctorView: React.FC<DoctorViewProps> = ({
               <div>LLM: {config.llmConfigured ? "Active" : "LLM key not set (Fallback)"}</div>
               <div>Storage: {config.storageMode === "supabase" ? "Supabase" : "Demo Store"}</div>
             </div>
+
+            <ApiKeyManager config={config} onConfigUpdated={onConfigUpdated} />
 
             <div className="flex items-start gap-2 rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-600">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />

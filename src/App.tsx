@@ -220,6 +220,10 @@ export function App() {
     });
   };
 
+  const handleConfigUpdated = (nextConfig: AppConfigStatus) => {
+    setSnapshot((prev) => (prev ? { ...prev, config: nextConfig } : prev));
+  };
+
   const handleLogout = () => {
     persistSession(null);
     navigate("/");
@@ -287,6 +291,7 @@ export function App() {
         offlineQueueCount={offlineQueueCount}
         onQueueOffline={handleQueueOffline}
         onLogSubmitted={handleLogSubmitted}
+        onConfigUpdated={handleConfigUpdated}
         onLogout={handleLogout}
       />
     );
@@ -325,6 +330,7 @@ export function App() {
         logs={snapshot.logs}
         outbreaks={snapshot.outbreaks}
         onReplySent={handleReplySent}
+        onConfigUpdated={handleConfigUpdated}
         onLogout={handleLogout}
       />
     );

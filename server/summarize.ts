@@ -1,6 +1,6 @@
 import { detectRedFlagKeywords, LANGUAGES } from "../shared/languages.js";
 import type { SummarizeRequest, SummarizeResponse } from "../shared/types.js";
-import { getConfigStatus } from "./store.js";
+import { getEffectiveLlmKey } from "./store.js";
 
 interface KeywordRule {
   tag: string;
@@ -194,10 +194,9 @@ export async function summarizeSymptoms(
   req: SummarizeRequest
 ): Promise<SummarizeResponse> {
   const deterministicRedFlag = detectRedFlagKeywords(req.transcript, req.language);
-  const { llmConfigured } = getConfigStatus();
-  const apiKey = process.env.LLM_API_KEY?.trim();
+  const apiKey = getEffectiveLlmKey();
 
-  if (!llmConfigured || !apiKey) {
+  if (!apiKey) {
     return summarizeWithFallback(req);
   }
 
@@ -296,9 +295,8 @@ export async function translateDoctorReply(
   if (targetLanguage === "en") {
     return { translatedText: replyText, isTranslated: true };
   }
-  const { llmConfigured } = getConfigStatus();
-  const apiKey = process.env.LLM_API_KEY?.trim();
-  if (!llmConfigured || !apiKey) {
+  const apiKey = getEffectiveLlmKey();
+  if (!apiKey) {
     return { translatedText: replyText, isTranslated: false };
   }
 

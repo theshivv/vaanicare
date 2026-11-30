@@ -1,4 +1,5 @@
 import type {
+  AppConfigStatus,
   FollowUpAnswers,
   LanguageCode,
   OutbreakAlert,
@@ -25,7 +26,23 @@ export interface CreateLogPayload {
   redFlagReason?: string;
   needsHumanReview: boolean;
   followUpAnswers: FollowUpAnswers;
+  audioDataUrl?: string;
   photoDataUrl?: string;
+}
+
+export async function saveApiKeys(payload: {
+  wisprApiKey?: string;
+  llmApiKey?: string;
+  clearWispr?: boolean;
+  clearLlm?: boolean;
+}): Promise<AppConfigStatus> {
+  const res = await fetch("/api/config/keys", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error("Failed to save API keys");
+  return (await res.json()) as AppConfigStatus;
 }
 
 export async function fetchSnapshot(): Promise<WorkspaceSnapshot> {

@@ -54,11 +54,11 @@ import {
   speakText,
   stopSpeaking,
   triggerHaptic,
-  unlockAudioForSafari,
   WisprAudioRecorder,
   type LocalizedMicErrorInfo,
   type SpeechRecognitionLike,
 } from "../utils/audio.js";
+import { ApiKeyManager, ApiKeyPromptModal } from "./ApiKeyManager.js";
 import { VoiceDiagnostics } from "./VoiceDiagnostics.js";
 
 interface PatientViewProps {
@@ -74,6 +74,7 @@ interface PatientViewProps {
   offlineQueueCount: number;
   onQueueOffline: (payload: CreateLogPayload) => Promise<void>;
   onLogSubmitted: (log: SymptomLog) => void;
+  onConfigUpdated: (next: AppConfigStatus) => void;
   onLogout: () => void;
 }
 
@@ -93,6 +94,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
   offlineQueueCount,
   onQueueOffline,
   onLogSubmitted,
+  onConfigUpdated,
   onLogout,
 }) => {
   const cfg = LANGUAGES[language];
@@ -113,6 +115,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
   const [liveTranscript, setLiveTranscript] = useState("");
   const [summaryData, setSummaryData] = useState<SummarizeResponse | null>(null);
   const [followUpAnswers, setFollowUpAnswers] = useState<FollowUpAnswers>({});
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | undefined>(undefined);
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
   const [submittedLogId, setSubmittedLogId] = useState<string | null>(null);
 
@@ -132,6 +135,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
   const [highlightReplyId, setHighlightReplyId] = useState<string | null>(null);
   const [playingReplyId, setPlayingReplyId] = useState<string | null>(null);
   const [fallbackToast, setFallbackToast] = useState<string | null>(null);
+  const [apiKeyPromptReason, setApiKeyPromptReason] = useState<string | null>(null);
 
   const platform = useMemo(() => getPlatformInfo(), []);
   const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
@@ -140,6 +144,8 @@ export const PatientView: React.FC<PatientViewProps> = ({
   const isListeningRef = useRef<boolean>(false);
   const followUpRecRef = useRef<SpeechRecognitionLike | null>(null);
   const wisprRecorderRef = useRef<WisprAudioRecorder | null>(null);
+  const pendingAudioBase64Ref = useRef<string | null>(null);
+  const pendingDurationRef = useRef<number>(0);
   const silenceTimer1Ref = useRef<number | null>(null);
   const silenceTimer2Ref = useRef<number | null>(null);
   const transcriptAccRef = useRef<string>("");
@@ -315,9 +321,10 @@ export const PatientView: React.FC<PatientViewProps> = ({
       redFlagReason: summary.redFlagReason,
       needsHumanReview: Boolean(humanReview),
       followUpAnswers: answers,
+      audioDataUrl: recordedAudioUrl,
       photoDataUrl: photo,
     }),
-    [activeCase, language, patientId]
+    [activeCase, language, patientId, recordedAudioUrl]
   );
 
   const submitLogNow = useCallback(
@@ -345,15 +352,11 @@ export const PatientView: React.FC<PatientViewProps> = ({
   }, [cfg.prompts.noiseSpeakPrompt, cfg.prompts.noiseWarning, language, speakLocalized, stopActiveCapture]);
 
   const enterConfirmStage = useCallback(
-    async (summary: SummarizeResponse) => {
+    async (_summary: SummarizeResponse) => {
       setFollowUpStep("none");
-      setVoiceState("Speaking");
-      const localTags = summary.symptomTags.map(localizeTag).join(", ");
-      const readback = `${cfg.prompts.confirmReadbackPrefix} ${localTags}`;
-      await speakLocalized(readback, language);
       setVoiceState("Confirming");
     },
-    [cfg.prompts.confirmReadbackPrefix, language, localizeTag, speakLocalized]
+    []
   );
 
   const startVoiceYesNoListener = useCallback(
@@ -425,22 +428,14 @@ export const PatientView: React.FC<PatientViewProps> = ({
 
   const startFollowUpFlow = useCallback(
     async (summary: SummarizeResponse) => {
-      setFollowUpStep("fever");
-      setVoiceState("Speaking");
-      await speakLocalized(cfg.prompts.followUpFeverQuestion, language);
-      setVoiceState("Idle");
-      startVoiceYesNoListener((ans) => {
-        setFollowUpAnswers((prev) => ({ ...prev, feverAbove100: ans }));
-        void advanceToBreathingQuestion(summary);
-      });
+      if (summary.needsPhotoOffer) {
+        setFollowUpStep("photo");
+        setVoiceState("Idle");
+      } else {
+        await enterConfirmStage(summary);
+      }
     },
-    [
-      advanceToBreathingQuestion,
-      cfg.prompts.followUpFeverQuestion,
-      language,
-      speakLocalized,
-      startVoiceYesNoListener,
-    ]
+    [enterConfirmStage]
   );
 
   const processTranscript = useCallback(
@@ -587,15 +582,37 @@ export const PatientView: React.FC<PatientViewProps> = ({
         return;
       }
 
+      const wavDataUrl = `data:audio/wav;base64,${recorded.base64}`;
+      setRecordedAudioUrl(wavDataUrl);
+
+      if (!config.wisprConfigured) {
+        // Prompt user to enter Wispr Flow API key, or skip to send voice recording as-is
+        pendingAudioBase64Ref.current = recorded.base64;
+        pendingDurationRef.current = recorded.durationSec;
+        setApiKeyPromptReason(
+          "Enter your Wispr Flow API key to convert voice to text, or skip to send the voice message as-is."
+        );
+        setVoiceState("Idle");
+        return;
+      }
+
       setVoiceState("Processing");
       try {
         const wisprRes = await transcribeAudio(recorded.base64, language);
+        pendingAudioBase64Ref.current = null;
         await processTranscript(wisprRes.transcript, wisprRes.confidence);
       } catch (err) {
-        // If Wispr API error (e.g. key missing in demo mode), show friendly prompt or fallback
         const errMessage = err instanceof Error ? err.message : String(err);
-        if (errMessage.includes("Wispr key not set")) {
-          showToast("Wispr Flow: Key not set in server. Set WISPR_API_KEY for cloud dictation.");
+        if (
+          errMessage.toLowerCase().includes("wispr") ||
+          errMessage.toLowerCase().includes("key") ||
+          errMessage.includes("401") ||
+          errMessage.includes("403")
+        ) {
+          pendingAudioBase64Ref.current = recorded.base64;
+          setApiKeyPromptReason(errMessage);
+          setVoiceState("Idle");
+          return;
         }
         await triggerNoiseRecovery();
       }
@@ -627,9 +644,8 @@ export const PatientView: React.FC<PatientViewProps> = ({
   ]);
 
   const startListening = useCallback(async () => {
-    // 1. Safari speech synthesis and audio context must be unlocked on this direct user tap
-    unlockAudioForSafari();
     stopActiveCapture();
+    stopSpeaking();
     triggerHaptic(22);
 
     setMicBlocked(false);
@@ -640,6 +656,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
     setFollowUpStep("none");
     setSummaryData(null);
     setLiveTranscript("");
+    setRecordedAudioUrl(undefined);
     setSubmittedLogId(null);
     transcriptAccRef.current = "";
     recRestartsRef.current = 0;
@@ -655,7 +672,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
       return;
     }
 
-    // Pre-test microphone permission directly during the user tap gesture before speech playback
+    // Request microphone permission directly on user tap (no weird TTS sound before recording)
     try {
       await sessionMic.getStream();
     } catch (err) {
@@ -666,18 +683,9 @@ export const PatientView: React.FC<PatientViewProps> = ({
       return;
     }
 
-    // Step 1: Speak warm localized greeting, ensuring audio has settled before mic captures
-    setVoiceState("Speaking");
-    await speakLocalized(cfg.greeting, language);
-
-    // If user cancelled during greeting
     if (!isListeningRef.current) return;
 
-    // Short 200ms delay after speech on iOS to prevent microphone input attenuation
-    await new Promise((r) => setTimeout(r, 200));
-    if (!isListeningRef.current) return;
-
-    // 2. Voice capture: Compulsorily use Wispr Flow recorder (16kHz PCM WAV) whenever Wispr is configured OR as primary voice recorder
+    // 2. Voice capture: record 16kHz mono PCM WAV silently and immediately
     const useWisprRecorder = config.wisprConfigured || true;
 
     if (useWisprRecorder) {
@@ -930,6 +938,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
     setLiveTranscript("");
     setSummaryData(null);
     setFollowUpAnswers({});
+    setRecordedAudioUrl(undefined);
     setPhotoDataUrl(undefined);
     setSubmittedLogId(null);
     setReRecordCount(0);
@@ -1397,6 +1406,11 @@ export const PatientView: React.FC<PatientViewProps> = ({
                 <div className="text-xs font-bold uppercase tracking-wide text-teal-700">
                   {cfg.prompts.summaryCardTitle}
                 </div>
+                {recordedAudioUrl && (
+                  <div className="rounded-2xl bg-slate-50 p-3">
+                    <audio controls src={recordedAudioUrl} className="w-full" />
+                  </div>
+                )}
                 <p className="rounded-2xl bg-slate-50 p-4 text-base font-medium text-slate-900">
                   “{liveTranscript}”
                 </p>
@@ -1535,8 +1549,11 @@ export const PatientView: React.FC<PatientViewProps> = ({
                 return (
                   <div key={log.id} className="space-y-2">
                     {/* Patient bubble */}
-                    <div className="ml-auto max-w-[85%] rounded-3xl rounded-br-md bg-teal-600 px-4 py-3 text-sm text-white shadow-xs">
-                      “{log.localTranscript}”
+                    <div className="ml-auto max-w-[85%] space-y-2 rounded-3xl rounded-br-md bg-teal-600 px-4 py-3 text-sm text-white shadow-xs">
+                      {log.audioDataUrl && (
+                        <audio controls src={log.audioDataUrl} className="h-9 w-full" />
+                      )}
+                      <div>“{log.localTranscript}”</div>
                     </div>
 
                     {/* Doctor reply bubble */}
@@ -1723,6 +1740,9 @@ export const PatientView: React.FC<PatientViewProps> = ({
           {/* Voice & Microphone Diagnostic Tool in Settings */}
           <VoiceDiagnostics language={language} wisprConfigured={config.wisprConfigured} />
 
+          {/* API Key Manager in Settings */}
+          <ApiKeyManager config={config} onConfigUpdated={onConfigUpdated} />
+
           {/* Safety Note */}
           <div className="flex items-start gap-2.5 rounded-2xl bg-slate-100 p-4 text-xs text-slate-600">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
@@ -1739,6 +1759,45 @@ export const PatientView: React.FC<PatientViewProps> = ({
             {cfg.prompts.settingsLogOut}
           </button>
         </div>
+      )}
+
+      {/* Case Switcher Bottom Sheet */}
+      {apiKeyPromptReason && (
+        <ApiKeyPromptModal
+          reason={apiKeyPromptReason}
+          config={config}
+          onConfigUpdated={onConfigUpdated}
+          onClose={() => {
+            setApiKeyPromptReason(null);
+            pendingAudioBase64Ref.current = null;
+          }}
+          onContinueWithoutKey={() => {
+            const dur = pendingDurationRef.current || 1.0;
+            setApiKeyPromptReason(null);
+            pendingAudioBase64Ref.current = null;
+            void processTranscript(`Voice message (${dur.toFixed(1)}s)`, 0.92);
+          }}
+          onRetryAction={() => {
+            const pendingAudio = pendingAudioBase64Ref.current;
+            setApiKeyPromptReason(null);
+            if (pendingAudio) {
+              setVoiceState("Processing");
+              void transcribeAudio(pendingAudio, language)
+                .then((res) => {
+                  pendingAudioBase64Ref.current = null;
+                  return processTranscript(res.transcript, res.confidence);
+                })
+                .catch((err) => {
+                  setApiKeyPromptReason(
+                    err instanceof Error ? err.message : "Transcription failed"
+                  );
+                  setVoiceState("Idle");
+                });
+            } else {
+              void startListening();
+            }
+          }}
+        />
       )}
 
       {/* Case Switcher Bottom Sheet */}

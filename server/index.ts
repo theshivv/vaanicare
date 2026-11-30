@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { detectRedFlagKeywords, DOCTOR_REPLY_TEMPLATES } from "../shared/languages.js";
 import type { LanguageCode, SSEEventPayload, SummarizeRequest } from "../shared/types.js";
-import { getConfigStatus, store } from "./store.js";
+import { getConfigStatus, setRuntimeKeys, store } from "./store.js";
 import { summarizeSymptoms, translateDoctorReply } from "./summarize.js";
 import { transcribeWithWispr } from "./transcribe.js";
 
@@ -36,6 +36,22 @@ app.get("/api/health", (_req, res) => {
 
 app.get("/api/config", (_req, res) => {
   res.json(getConfigStatus());
+});
+
+app.post("/api/config/keys", (req, res) => {
+  const body = req.body as {
+    wisprApiKey?: string;
+    llmApiKey?: string;
+    clearWispr?: boolean;
+    clearLlm?: boolean;
+  };
+  const status = setRuntimeKeys({
+    wisprApiKey: body?.wisprApiKey,
+    llmApiKey: body?.llmApiKey,
+    clearWispr: body?.clearWispr,
+    clearLlm: body?.clearLlm,
+  });
+  res.json(status);
 });
 
 app.get("/api/snapshot", async (_req, res) => {
@@ -110,6 +126,7 @@ app.post("/api/logs", async (req, res) => {
     redFlagReason?: string;
     needsHumanReview?: boolean;
     followUpAnswers?: { feverAbove100?: boolean | null; breathingTrouble?: boolean | null };
+    audioDataUrl?: string;
     photoDataUrl?: string;
   };
 
@@ -138,6 +155,7 @@ app.post("/api/logs", async (req, res) => {
     redFlagReason: body.redFlagReason ?? keywordRedFlag ?? undefined,
     needsHumanReview: Boolean(body.needsHumanReview),
     followUpAnswers: body.followUpAnswers ?? {},
+    audioDataUrl: body.audioDataUrl,
     photoDataUrl: body.photoDataUrl,
   });
 

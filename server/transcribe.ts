@@ -1,6 +1,6 @@
 import { LANGUAGES } from "../shared/languages.js";
 import type { LanguageCode, TranscribeResponse } from "../shared/types.js";
-import { getConfigStatus } from "./store.js";
+import { getEffectiveWisprKey } from "./store.js";
 
 export interface TranscribeError {
   status: number;
@@ -12,10 +12,9 @@ export async function transcribeWithWispr(params: {
   audioBase64: string;
   language: LanguageCode;
 }): Promise<TranscribeResponse | TranscribeError> {
-  const { wisprConfigured } = getConfigStatus();
-  const apiKey = process.env.WISPR_API_KEY?.trim();
+  const apiKey = getEffectiveWisprKey();
 
-  if (!wisprConfigured || !apiKey) {
+  if (!apiKey) {
     return {
       status: 503,
       error: "Wispr key not set",

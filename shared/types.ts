@@ -82,6 +82,7 @@ export interface SymptomLog {
   redFlagReason?: string;
   needsHumanReview: boolean;
   followUpAnswers: FollowUpAnswers;
+  audioDataUrl?: string;
   photoDataUrl?: string;
   status: LogStatus;
   seenAt?: string;
