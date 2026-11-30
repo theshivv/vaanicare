@@ -512,8 +512,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
       if (summary.confidence < 0.75) {
         setFollowUpStep("misheard");
         setVoiceState("Speaking");
-        const localTags = summary.symptomTags.map(localizeTag).join(", ");
-        await speakLocalized(`${cfg.prompts.misheardPrompt} ${localTags}`, language);
+        await speakLocalized(`${cfg.prompts.misheardPrompt} ${cleaned}`, language);
         setVoiceState("Idle");
         return;
       }
@@ -1231,20 +1230,29 @@ export const PatientView: React.FC<PatientViewProps> = ({
 
           {/* Misheard (< 0.75 confidence) */}
           {followUpStep === "misheard" && summaryData && !redFlagAlert && (
-            <div className="card-calm space-y-5 p-6">
+            <div className="card-calm space-y-4 p-6">
               <p className="text-sm font-semibold text-amber-800">
                 {cfg.prompts.misheardPrompt}
               </p>
-              <div className="flex flex-wrap gap-2">
-                {summaryData.symptomTags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full bg-amber-100 px-4 py-1.5 text-sm font-bold text-amber-950"
-                  >
-                    {localizeTag(tag)}
-                  </span>
-                ))}
-              </div>
+              {liveTranscript && (
+                <div className="rounded-2xl bg-amber-50/90 p-4 text-base font-semibold text-slate-900 ring-1 ring-amber-200/80">
+                  “{liveTranscript}”
+                </div>
+              )}
+              {summaryData.symptomTags.some((tag) => tag !== "general symptom") && (
+                <div className="flex flex-wrap gap-2">
+                  {summaryData.symptomTags
+                    .filter((tag) => tag !== "general symptom")
+                    .map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-950"
+                      >
+                        {localizeTag(tag)}
+                      </span>
+                    ))}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
                   type="button"

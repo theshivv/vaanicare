@@ -31,8 +31,8 @@ const KEYWORD_RULES: KeywordRule[] = [
   },
   {
     tag: "cough",
-    label: "cough",
-    patterns: ["cough", "खोकला", "खांसी", "खाँसी", "ઉધરસ"],
+    label: "cough / cold",
+    patterns: ["cough", "cold", "throat", "sneeze", "खोकला", "खांसी", "खाँसी", "सर्दी", "गला", "ઉધરસ", "શરદી"],
   },
   {
     tag: "breathing trouble",
@@ -79,11 +79,19 @@ const KEYWORD_RULES: KeywordRule[] = [
     patterns: [
       "pain",
       "ache",
+      "hurt",
+      "hurts",
+      "sore",
+      "headache",
+      "stomach",
+      "backache",
       "दुखतंय",
       "दुखत",
       "वेदना",
       "अंगदुखी",
       "दर्द",
+      "सिरदर्द",
+      "पेट",
       "દુખે",
       "દુખાવો",
     ],
@@ -155,9 +163,9 @@ function summarizeWithFallback(req: SummarizeRequest): SummarizeResponse {
   const wordCount = text.split(/\s+/).filter(Boolean).length;
   let confidence = 0.88;
   if (wordCount <= 2 && matchedTags.length === 0) {
-    confidence = 0.52;
+    confidence = 0.6;
   } else if (matchedTags.length === 0) {
-    confidence = 0.68;
+    confidence = 0.8;
   } else if (wordCount >= 4) {
     confidence = 0.91;
   }

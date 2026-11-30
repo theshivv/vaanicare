@@ -29,8 +29,8 @@ const SEED_HOSPITALS: Hospital[] = [
 const SEED_DOCTORS: Doctor[] = [
   {
     id: "doc-1",
-    name: "Dr. Kavita Deshmukh",
-    email: "kavita@vaanicare.demo",
+    name: "Dr. Nilashree Rajput",
+    email: "nilashree@vaanicare.demo",
     specialty: "General Surgery & Post-Op",
     hospitalId: "hosp-1",
   },
@@ -46,7 +46,7 @@ const SEED_DOCTORS: Doctor[] = [
 const SEED_PATIENTS: Patient[] = [
   {
     id: "pat-1",
-    name: "Asha Kulkarni",
+    name: "Shivam Pawar",
     age: 54,
     phone: "9876543210",
     preferredLanguage: "mr",

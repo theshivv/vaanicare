@@ -198,7 +198,7 @@ export const PatientLoginScreen: React.FC<PatientLoginProps> = ({
             onClick={handleDemoLogin}
             className="min-h-[56px] w-full rounded-2xl border border-violet-400/40 bg-violet-500/15 text-sm font-bold text-violet-200 transition hover:bg-violet-500/25"
           >
-            Use demo account (Asha Kulkarni)
+            Use demo account (Shivam Pawar)
           </button>
         </form>
       </div>
@@ -288,7 +288,7 @@ export const DoctorLoginScreen: React.FC<DoctorLoginProps> = ({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="kavita@vaanicare.demo"
+              placeholder="nilashree@vaanicare.demo"
               className="min-h-[56px] w-full rounded-2xl border border-white/15 bg-black/30 px-4 text-base text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
             />
           </div>
@@ -321,7 +321,7 @@ export const DoctorLoginScreen: React.FC<DoctorLoginProps> = ({
             onClick={handleDemoLogin}
             className="min-h-[56px] w-full rounded-2xl border border-violet-400/40 bg-violet-500/15 text-sm font-bold text-violet-200 transition hover:bg-violet-500/25"
           >
-            Use demo account (Dr. Kavita Deshmukh)
+            Use demo account (Dr. Nilashree Rajput)
           </button>
         </form>
       </div>
